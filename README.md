@@ -7,13 +7,18 @@ window.
 
 ![icon](Data/icon.png)
 
-## how to get it
+## how to install
 
-it's built from source. you need the .NET 10 SDK and XIVLauncher with Dalamud.
+1. in game, type `/xlsettings` in chat
+2. open the **experimental** tab
+3. under **custom plugin repositories**, paste this link:
 
-1. `cd SyncStat` then `dotnet build -c Release`
-2. in game, type `/xlsettings`, open **experimental**, and add `SyncStat/bin/Release/SyncStat.dll` under **dev plugin locations**
-3. type `/xlplugins`, open **dev tools** and turn **SyncStat** on
+```
+https://raw.githubusercontent.com/fakegoober/dalamud-plugins/main/repo.json
+```
+
+4. click the **+** button, then the save button
+5. type `/xlplugins`, search for **SyncStat** and click **install**
 
 ## how to use
 
@@ -29,7 +34,7 @@ type `/syncstat`.
 - it saves stats to files on your computer. no names, character ids or file paths go in them. you can turn recording off
 - it doesn't send those files anywhere
 - it isn't in the official plugin list, because plugins there can't read another plugin's internals
-- a **compress** tab that shrinks large mod textures is in the source code, but not in the released version yet
+- a **compress** tab that shrinks large mod textures is in the source code, but not in the download yet
 
 ## more
 
