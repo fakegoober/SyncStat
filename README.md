@@ -1,0 +1,43 @@
+# SyncStat
+
+see how heavy the players around you are on your graphics card, and what your own character costs them.
+
+it uses the numbers PlayerSync and Lightless already work out (graphics memory and triangles) and shows them in one
+window.
+
+![icon](Data/icon.png)
+
+## how to get it
+
+it's built from source. you need the .NET 10 SDK and XIVLauncher with Dalamud.
+
+1. `cd SyncStat` then `dotnet build -c Release`
+2. in game, type `/xlsettings`, open **experimental**, and add `SyncStat/bin/Release/SyncStat.dll` under **dev plugin locations**
+3. type `/xlplugins`, open **dev tools** and turn **SyncStat** on
+
+## how to use
+
+type `/syncstat`.
+
+- **live:** the synced players you can see, heaviest first
+- **me:** what your own character costs, by item, mod, texture and model (needs Penumbra)
+- **duplicates:** for people synced by both PlayerSync and Lightless. it can pause them in PlayerSync so they're only
+  loaded once. this is off until you turn it on. the other person can see that you paused them
+
+## good to know
+
+- it saves stats to files on your computer. no names, character ids or file paths go in them. you can turn recording off
+- it doesn't send those files anywhere
+- it isn't in the official plugin list, because plugins there can't read another plugin's internals
+- a **compress** tab that shrinks large mod textures is in the source code, but not in the released version yet
+
+## more
+
+building it, how it works and what it records: [technical notes](docs/technical.md)
+
+## credits and licence
+
+- game-style window: [KamiToolKit](https://github.com/MidoriKami/KamiToolKit) (AGPL-3.0)
+- texture compression: bc7e from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo)
+
+AGPL-3.0-or-later.

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.5.0.0</Version>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Measures every fixed text in the game-style windows as the plugin loads; see scripts/check-text.sh. -->
+    <DefineConstants Condition="'$(CheckText)' == 'true'">$(DefineConstants);CHECK_TEXT</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Shipped with Dalamud (Hooks/dev); used for DXGI video-memory queries. -->
+    <Reference Include="TerraFX.Interop.Windows" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="KamiToolKit" Version="3.0.56" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\Data\icon.png" Link="images\icon.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </Content>
+    <!-- The BC7 encoder (penumbra-compress), put there by scripts/get-encoder.sh. -->
+    <Content Include="..\Data\encoder\ffxiv-bc7.dll" Condition="Exists('..\Data\encoder\ffxiv-bc7.dll')" Link="ffxiv-bc7.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </Content>
+    <Content Include="..\Data\encoder\LICENSES.txt" Condition="Exists('..\Data\encoder\LICENSES.txt')" Link="ffxiv-bc7.LICENSES.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Visible>false</Visible>
+    </Content>
+  </ItemGroup>
+
+  <Target Name="WarnWithoutEncoder" BeforeTargets="Build" Condition="!Exists('..\Data\encoder\ffxiv-bc7.dll')">
+    <Warning Text="Data/encoder/ffxiv-bc7.dll is missing: this build cannot compress textures. Run scripts/get-encoder.sh." />
+  </Target>
+</Project>

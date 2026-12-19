@@ -1,0 +1,13 @@
+{
+  "Author": "goober",
+  "Name": "SyncStat",
+  "Punchline": "PlayerSync / Lightless stats: per-player VRAM and triangles, your own breakdown, duplicate-pair handling.",
+  "Description": "Reads the VRAM and triangle figures PlayerSync and Lightless compute for each pair and writes anonymised samples for threshold tuning, breaks down your own character by item, mod, texture and model, and can pause people synced by both plugins in PlayerSync. /syncstat opens the window.",
+  "ApplicableVersion": "any",
+  "Tags": [
+    "diagnostics",
+    "playersync",
+    "lightless",
+    "performance"
+  ]
+}
