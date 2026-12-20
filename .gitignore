@@ -1,8 +1,0 @@
-bin/
-obj/
-*.user
-.vs/
-.idea/
-Data/icon-v1.*
-Data/icon-source.png
-Data/encoder/

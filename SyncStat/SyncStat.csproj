@@ -22,7 +22,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>
     </Content>
-    <!-- The BC7 encoder (penumbra-compress), put there by scripts/get-encoder.sh. -->
+    <!-- The BC7 encoder (penumbra-compress), in Data/encoder/ but not in git. -->
     <Content Include="..\Data\encoder\ffxiv-bc7.dll" Condition="Exists('..\Data\encoder\ffxiv-bc7.dll')" Link="ffxiv-bc7.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>false</Visible>
@@ -33,7 +33,9 @@
     </Content>
   </ItemGroup>
 
+  <!-- a release without it couldn't compress textures, so only debug builds go on without it -->
   <Target Name="WarnWithoutEncoder" BeforeTargets="Build" Condition="!Exists('..\Data\encoder\ffxiv-bc7.dll')">
-    <Warning Text="Data/encoder/ffxiv-bc7.dll is missing: this build cannot compress textures. Run scripts/get-encoder.sh." />
+    <Warning Condition="'$(Configuration)' != 'Release'" Text="Data/encoder/ffxiv-bc7.dll is missing: this build cannot compress textures. Put ffxiv-bc7.dll and LICENSES.txt from a penumbra-compress release in Data/encoder/." />
+    <Error Condition="'$(Configuration)' == 'Release'" Text="Data/encoder/ffxiv-bc7.dll is missing, and a release build needs it. Put ffxiv-bc7.dll and LICENSES.txt from a penumbra-compress release in Data/encoder/." />
   </Target>
 </Project>
