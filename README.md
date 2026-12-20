@@ -2,8 +2,6 @@
 
 see how heavy the players around you are on your graphics card, and what your own character costs them.
 
-![icon](Data/icon.png)
-
 ## what it does
 
 - **live:** the synced players you can see, heaviest first
