@@ -16,11 +16,13 @@ public sealed class MainWindow : Window
 
     private readonly Plugin plugin;
     private readonly Action useGameUi;
+    private readonly HistoryImGui history;
 
     public MainWindow(Plugin plugin, Action useGameUi) : base("SyncStat##SyncStat")
     {
         this.plugin = plugin;
         this.useGameUi = useGameUi;
+        history = new HistoryImGui(plugin.History);
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(560, 360), MaximumSize = new Vector2(float.MaxValue, float.MaxValue) };
     }
 
@@ -64,6 +66,10 @@ public sealed class MainWindow : Window
         using (var t = ImRaii.TabItem("Compress"))
         {
             if (t.Success) CompressImGui.Draw(plugin.Compressor, plugin.BrowseBackupFolder);
+        }
+        using (var t = ImRaii.TabItem("History"))
+        {
+            if (t.Success) history.Draw();
         }
     }
 
@@ -144,24 +150,25 @@ public sealed class MainWindow : Window
         var cfg = plugin.Configuration;
         var guard = plugin.Guard;
 
-        var on = cfg.PauseDuplicatesInPlayerSync;
-        if (ImGui.Checkbox("Pause people synced by both plugins in PlayerSync (30 min, renewed)", ref on))
+        var on = cfg.PauseDuplicatesInLightless;
+        using (ImRaii.Disabled(guard.LeftToSyncHook))
+        if (ImGui.Checkbox("Pause people synced by both plugins in Lightless (30 min, renewed)", ref on))
         {
-            cfg.PauseDuplicatesInPlayerSync = on;
+            cfg.PauseDuplicatesInLightless = on;
             cfg.Save();
         }
         ImGui.TextWrapped(
             "When someone on screen is synced by both PlayerSync and Lightless (any pairing: direct, syncshell, zone sync), " +
-            "SyncStat pauses them in PlayerSync using its own 30-minute pause, so only Lightless syncs them. " +
-            "While Lightless keeps syncing them the pause is renewed. If they are still around but Lightless stops syncing them, " +
-            "PlayerSync is resumed straight away; if they leave, PlayerSync's timer resumes them within 30 minutes. " +
+            "SyncStat pauses them in Lightless for 30 minutes, so only PlayerSync syncs them. " +
+            "While PlayerSync keeps syncing them the pause is renewed. If they are still around but PlayerSync stops syncing them, " +
+            "Lightless is resumed within 2 minutes and they are left alone for 30 minutes. If they leave, the pause runs out by itself. " +
             "If you resume someone yourself, SyncStat leaves them alone until it is reloaded. " +
-            "A PlayerSync pause is stored on its server, so the other person can see it.");
-        ImGui.TextColored(cfg.PauseDuplicatesInPlayerSync ? Green : Orange, guard.Status);
+            "A Lightless pause is stored on its server, so the other person can see it.");
+        ImGui.TextColored(guard.LeftToSyncHook || cfg.PauseDuplicatesInLightless ? Green : Orange, guard.Status);
         if (guard.PausedThisSession > 0) ImGui.TextDisabled($"Paused this session: {guard.PausedThisSession}");
 
         ImGui.Separator();
-        ImGui.Text("Paused in PlayerSync by SyncStat");
+        ImGui.Text("Paused in Lightless by SyncStat");
         var managed = guard.ManagedPairs.OrderBy(m => m.ExpiresUtc).ToList();
         if (managed.Count == 0) ImGui.TextDisabled("  nobody");
         else
@@ -184,7 +191,7 @@ public sealed class MainWindow : Window
                     ImGui.TableNextColumn(); ImGui.TextUnformatted($"{Math.Max(0, (m.ExpiresUtc - now).TotalMinutes):F0} min");
                     ImGui.TableNextColumn(); ImGui.TextUnformatted($"{m.Renewals}x");
                     ImGui.TableNextColumn();
-                    if (ImGui.SmallButton($"Resume in PlayerSync##{m.PsUid}")) guard.ResumeNow(m.PsUid);
+                    if (ImGui.SmallButton($"Resume in Lightless##{m.LlUid}")) guard.ResumeNow(m.LlUid);
                 }
             }
         }
@@ -402,7 +409,7 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn(); ImGui.TextUnformatted(f.Width > 0 ? $"{f.Width}x{f.Height}" : "");
             ImGui.TableNextColumn(); ImGui.TextUnformatted(f.Format);
             ImGui.TableNextColumn(); ImGui.TextUnformatted(MiB1(f.VramBytes));
-            ImGui.TableNextColumn(); ImGui.TextUnformatted(f.SaveAsBc7 > 0 ? MiB1(f.SaveAsBc7) : "");
+            ImGui.TableNextColumn(); ImGui.TextUnformatted(f.KeptForQuality ? "Kept" : f.SaveAsBc7 > 0 ? MiB1(f.SaveAsBc7) : "");
             ImGui.TableNextColumn(); ImGui.TextUnformatted(f.Mod);
         }
     }

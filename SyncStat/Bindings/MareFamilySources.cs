@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 
@@ -36,7 +37,6 @@ public sealed class PlayerSyncSource : SyncSource
         if (pm == null) return null;
         Reflect.Field(pmType, "_allClientPairs"); // validate now so a rename is reported at bind time
         Services = services;
-        assembly = asm;
         return pm;
     }
 
@@ -63,90 +63,34 @@ public sealed class PlayerSyncSource : SyncSource
             Tris: Reflect.AsLong(g.Tris(pair)),
             TrisBeforeDecimation: -1,
             DataBytes: Reflect.AsLong(g.Bytes(pair)),
-            Address: Reflect.AsLong(g.Address(pair))) { Raw = pair, User = user };
+            Address: Reflect.AsLong(g.Address(pair))) { Raw = pair, User = user, PausedByThem = PausedByThem(g, pair) };
     }
 
     protected override void ResetGetters()
     {
         g = null;
-        act = null;
+        reapply = null;
     }
 
-    // ---- Actions (DuplicateGuard only). They go through PlayerSync's own mediator, exactly
-    // like its "Pause Pair → Pause for 30 minutes" menu, so PlayerSync keeps its own timer
-    // (stored in its config) and unpauses by itself when it runs out.
+    private MethodInfo? reapply;
 
-    private Assembly? assembly;
-    private Actions? act;
-
-    /// <summary>Pause this pair in PlayerSync for 30 minutes (re-sending extends the timer).</summary>
-    public void PauseThirtyMinutes(object userData)
+    /// <summary>
+    /// ask PlayerSync to apply what it already has for this pair again (DuplicateGuard only, after Lightless let go).
+    /// </summary>
+    public void Reapply(object pair)
     {
-        var a = Act();
-        var msg = a.PauseCtor.Invoke([userData, a.ReasonManual, a.Duration30]);
-        a.PublishPause.Invoke(a.Mediator, [msg]);
+        reapply ??= Reflect.Method(pair.GetType(), "ReapplyCachedData", typeof(bool));
+        reapply.Invoke(pair, [true]);
     }
 
-    /// <summary>Resume this pair in PlayerSync now.</summary>
-    public void Unpause(object userData)
+    /// <summary>did the other person pause you? PlayerSync can keep showing their old look then.</summary>
+    private static bool PausedByThem(Getters g, object pair)
     {
-        var a = Act();
-        var msg = a.UnpauseCtor.Invoke([userData, false]);
-        a.PublishUnpause.Invoke(a.Mediator, [msg]);
-    }
-
-    /// <summary>PlayerSync's own pending timed pauses: UID → when it will unpause.</summary>
-    public IReadOnlyDictionary<string, DateTimeOffset>? PendingTimedPauses()
-    {
-        var a = Act();
-        return a.GetPending.Invoke(a.ServerConfig, null) as IReadOnlyDictionary<string, DateTimeOffset>;
-    }
-
-    private Actions Act()
-    {
-        if (!Bound || Services == null || assembly == null) throw new BindingException("PlayerSync not bound");
-        return act ??= new Actions(assembly, Services);
-    }
-
-    private sealed class Actions
-    {
-        public readonly object Mediator;
-        public readonly object ServerConfig;
-        public readonly ConstructorInfo PauseCtor;
-        public readonly ConstructorInfo UnpauseCtor;
-        public readonly MethodInfo PublishPause;
-        public readonly MethodInfo PublishUnpause;
-        public readonly MethodInfo GetPending;
-        public readonly object ReasonManual;
-        public readonly object Duration30;
-
-        public Actions(Assembly asm, IServiceProvider services)
-        {
-            var mediatorType = Reflect.TypeIn(asm, "MareSynchronos.Services.Mediator.MareMediator");
-            var serverType = Reflect.TypeIn(asm, "MareSynchronos.Services.ServerConfiguration.ServerConfigurationManager");
-            var pauseType = Reflect.TypeIn(asm, "MareSynchronos.Services.Mediator.PauseMessage");
-            var unpauseType = Reflect.TypeIn(asm, "MareSynchronos.Services.Mediator.UnPauseMessage");
-            var reasonType = Reflect.TypeIn(asm, "MareSynchronos.MareConfiguration.Models.PauseReason");
-            var durationType = Reflect.TypeIn(asm, "MareSynchronos.MareConfiguration.Models.PauseDuration");
-
-            Mediator = services.GetService(mediatorType) ?? throw new BindingException("MareMediator not in services");
-            ServerConfig = services.GetService(serverType) ?? throw new BindingException("ServerConfigurationManager not in services");
-            var nullableDuration = typeof(Nullable<>).MakeGenericType(durationType);
-            PauseCtor = Array.Find(pauseType.GetConstructors(), c =>
-                        {
-                            var p = c.GetParameters();
-                            return p.Length == 3 && p[0].ParameterType.Name == "UserData" && p[1].ParameterType == reasonType && p[2].ParameterType == nullableDuration;
-                        }) ?? throw new BindingException("PauseMessage(UserData, PauseReason, PauseDuration?) not found");
-            var userType = PauseCtor.GetParameters()[0].ParameterType;
-            UnpauseCtor = unpauseType.GetConstructor([userType, typeof(bool)])
-                          ?? throw new BindingException("UnPauseMessage(UserData, bool) not found");
-            var publish = Reflect.Method(mediatorType, "Publish", Type.MakeGenericMethodParameter(0));
-            PublishPause = publish.MakeGenericMethod(pauseType);
-            PublishUnpause = publish.MakeGenericMethod(unpauseType);
-            GetPending = Reflect.Method(serverType, "GetPendingPausedPairUIDs");
-            ReasonManual = Enum.Parse(reasonType, "Manual");
-            Duration30 = Enum.Parse(durationType, "ThirtyMinutes");
-        }
+        if (g.UserPair(pair) is not { } userPair) return false;
+        g.OtherPermissions ??= Reflect.Getter(userPair.GetType(), "OtherPermissions");
+        if (g.OtherPermissions(userPair) is not Enum permissions) return false;
+        g.PausedFlag ??= (Enum)Enum.Parse(permissions.GetType(), "Paused");
+        return permissions.HasFlag(g.PausedFlag);
     }
 
     private sealed class Getters(Type t)
@@ -160,7 +104,9 @@ public sealed class PlayerSyncSource : SyncSource
         public readonly Func<object, object?> Tris = Reflect.Getter(t, "LastAppliedDataTris");
         public readonly Func<object, object?> Bytes = Reflect.Getter(t, "LastAppliedDataBytes");
         public readonly Func<object, object?> Address = Reflect.Getter(t, "Address");
-        public Func<object, object?>? Uid;
+        public readonly Func<object, object?> UserPair = Reflect.Getter(t, "UserPair");
+        public Func<object, object?>? Uid, OtherPermissions;
+        public Enum? PausedFlag;
     }
 }
 
@@ -194,6 +140,7 @@ public sealed class LightlessSource : SyncSource
         var pm = services.GetService(pmType);
         if (pm == null) return null;
         enumerate = Reflect.Method(pmType, "EnumeratePairs");
+        assembly = asm;
         Services = services;
         return pm;
     }
@@ -231,19 +178,96 @@ public sealed class LightlessSource : SyncSource
     {
         g = null;
         enumerate = null;
-        reapply = null;
+        act = null;
+        actFailed = false;
     }
 
-    private MethodInfo? reapply;
+    // ---- actions (DuplicateGuard only). same messages as Lightless's own pause button, plus an entry in
+    // its list of timed auto-pauses so it resumes them by itself.
 
-    /// <summary>
-    /// Ask Lightless to re-apply what it already has for this pair (Pair.ApplyLastReceivedData(forced)).
-    /// Used only after PlayerSync let go of a character and Penumbra shows no collection on it.
-    /// </summary>
-    public void Reapply(object pair)
+    private Assembly? assembly;
+    private Actions? act;
+
+    public void Pause(object userData)
     {
-        reapply ??= Reflect.Method(pair.GetType(), "ApplyLastReceivedData", typeof(bool));
-        reapply.Invoke(pair, [true]);
+        var a = Act();
+        a.PublishPause.Invoke(a.Mediator, [a.PauseCtor.Invoke([userData])]);
+    }
+
+    /// <summary>resume this pair. Lightless drops its timer for them too.</summary>
+    public void Unpause(object userData)
+    {
+        var a = Act();
+        a.PublishUnpause.Invoke(a.Mediator, [a.UnpauseCtor.Invoke([userData])]);
+    }
+
+    /// <summary>have Lightless resume this pair at that time. does nothing if it's set already.</summary>
+    public void SetTimer(string uid, DateTime expiresUtc)
+    {
+        var a = Act();
+        // read Current every time: Lightless swaps it when its file changes
+        var current = a.Current(a.PerformanceConfig) ?? throw new BindingException("PlayerPerformanceConfigService.Current is null");
+        var timers = Reflect.Prop(current.GetType(), "AutoPausedPlayers").GetValue(current) as ConcurrentDictionary<string, DateTime>
+                     ?? throw new BindingException("PlayerPerformanceConfig.AutoPausedPlayers is not a ConcurrentDictionary<string, DateTime>");
+        if (timers.TryGetValue(uid, out var set) && (set - expiresUtc).Duration() < TimeSpan.FromSeconds(1)) return;
+        timers[uid] = expiresUtc;
+        a.Save.Invoke(a.PerformanceConfig, null);
+    }
+
+    /// <summary>your own Lightless uid, or empty while it isn't connected.</summary>
+    public string OwnUid()
+    {
+        try
+        {
+            var a = Act();
+            return a.IsConnected(a.Api) is true ? a.Uid(a.Api) as string ?? "" : "";
+        }
+        catch (Exception ex)
+        {
+            if (!actFailed) Plugin.Log.Warning($"[lightless] pausing is not available: {ex.Message}");
+            actFailed = true;
+            return "";
+        }
+    }
+
+    private bool actFailed;
+
+    private Actions Act()
+    {
+        if (!Bound || Services == null || assembly == null) throw new BindingException("Lightless not bound");
+        return act ??= new Actions(assembly, Services);
+    }
+
+    private sealed class Actions
+    {
+        public readonly object Mediator, PerformanceConfig, Api;
+        public readonly ConstructorInfo PauseCtor, UnpauseCtor;
+        public readonly MethodInfo PublishPause, PublishUnpause, Save;
+        public readonly Func<object, object?> Current, IsConnected, Uid;
+
+        public Actions(Assembly asm, IServiceProvider services)
+        {
+            object Service(string name) => services.GetService(Reflect.TypeIn(asm, name)) ?? throw new BindingException($"{name} not in services");
+            Mediator = Service("LightlessSync.Services.Mediator.LightlessMediator");
+            PerformanceConfig = Service("LightlessSync.LightlessConfiguration.PlayerPerformanceConfigService");
+            Api = Service("LightlessSync.WebAPI.ApiController");
+
+            var pauseType = Reflect.TypeIn(asm, "LightlessSync.Services.Mediator.PauseMessage");
+            var unpauseType = Reflect.TypeIn(asm, "LightlessSync.Services.Mediator.UnpauseMessage");
+            PauseCtor = UserDataCtor(pauseType);
+            UnpauseCtor = UserDataCtor(unpauseType);
+            var publish = Reflect.Method(Mediator.GetType(), "Publish", Type.MakeGenericMethodParameter(0));
+            PublishPause = publish.MakeGenericMethod(pauseType);
+            PublishUnpause = publish.MakeGenericMethod(unpauseType);
+            Save = Reflect.Method(PerformanceConfig.GetType(), "Save");
+            Current = Reflect.Getter(PerformanceConfig.GetType(), "Current");
+            IsConnected = Reflect.Getter(Api.GetType(), "IsConnected");
+            Uid = Reflect.Getter(Api.GetType(), "UID");
+        }
+
+        private static ConstructorInfo UserDataCtor(Type message)
+            => Array.Find(message.GetConstructors(), c => c.GetParameters() is [{ ParameterType.Name: "UserData" }])
+               ?? throw new BindingException($"{message.Name}(UserData) not found");
     }
 
     private sealed class Getters(Type t)

@@ -232,8 +232,7 @@ public sealed class Sampler : IDisposable
         if (zoneNames.TryGetValue(terr, out var name)) return name;
         try
         {
-            var row = Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr);
-            name = row?.PlaceName.ValueNullable?.Name.ExtractText() ?? "";
+            name = AreaName(terr);
         }
         catch (Exception ex)
         {
@@ -242,6 +241,23 @@ public sealed class Sampler : IDisposable
         }
         zoneNames[terr] = name;
         return name;
+    }
+
+    /// <summary>
+    /// A territory's name: its place, or else its region or its duty, for areas that have no
+    /// place name of their own. Empty if there is none. Any thread.
+    /// </summary>
+    public static string AreaName(uint terr)
+    {
+        if (Plugin.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr) is not { } row) return "";
+        foreach (var name in new[]
+                 {
+                     row.PlaceName.ValueNullable?.Name.ExtractText(),
+                     row.PlaceNameZone.ValueNullable?.Name.ExtractText(),
+                     row.ContentFinderCondition.ValueNullable?.Name.ExtractText(),
+                 })
+            if (!string.IsNullOrWhiteSpace(name)) return name;
+        return "";
     }
 
     public string Key(string uid)

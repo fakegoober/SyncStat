@@ -91,7 +91,7 @@ internal sealed class ModLook
     }
 
     /// <summary>A texture that was judged before needs no second try while the judgement still holds.</summary>
-    private static bool StillTooLow(CompressOptions o, BackupRecord r)
+    public static bool StillTooLow(CompressOptions o, BackupRecord r)
         => r.Encoder == Bc7Encoder.Name && r.Level == o.LevelName && r.MaxSide == o.MaxSide
            && (r.AlphaPsnr > 0 ? Math.Min(r.Psnr, r.AlphaPsnr) : r.Psnr) < o.MinPsnr;
 

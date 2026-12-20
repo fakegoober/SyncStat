@@ -131,8 +131,9 @@ internal sealed class NativeTable
         var node = new TextNode
         {
             Position = pos,
-            // 6 px between columns; vertically centred in the row.
-            Size = new Vector2(column >= 0 ? Math.Max(0, width - 6) : width, height),
+            // 6 px between columns, 16 where a right-aligned number meets left-aligned text;
+            // vertically centred in the row.
+            Size = new Vector2(column >= 0 ? Math.Max(0, width - Gap(column)) : width, height),
             FontSize = 12,
             AlignmentType = column >= 0 && rightAligned[column] ? AlignmentType.Right : AlignmentType.Left,
             String = text,
@@ -142,6 +143,9 @@ internal sealed class NativeTable
         node.AttachNode(parent);
         return node;
     }
+
+    private float Gap(int column)
+        => column + 1 < rightAligned.Length && rightAligned[column] && !rightAligned[column + 1] ? 16 : 6;
 
     public void SetHeaders(string[] texts)
     {
@@ -165,7 +169,7 @@ internal sealed class NativeTable
         var x = origin.X;
         for (var c = 0; c < widths.Length; c++)
         {
-            var width = Math.Max(0, widths[c] - 6);
+            var width = Math.Max(0, widths[c] - Gap(c));
             var align = rightAligned[c] ? AlignmentType.Right : AlignmentType.Left;
             headers[c].X = x;
             headers[c].Width = width;

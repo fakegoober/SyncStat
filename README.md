@@ -2,47 +2,37 @@
 
 see how heavy the players around you are on your graphics card, and what your own character costs them.
 
-it uses the numbers PlayerSync and Lightless already work out (graphics memory and triangles) and shows them in one
-window.
-
 ![icon](Data/icon.png)
 
-## how to install
+## what it does
 
-1. in game, type `/xlsettings` in chat
-2. open the **experimental** tab
-3. under **custom plugin repositories**, paste this link:
+- **live:** the synced players you can see, heaviest first
+- **me:** what your own character costs, by item, mod, texture and model (needs Penumbra)
+- **duplicates:** finds people synced by both PlayerSync and Lightless. it can pause them in one, so they only load once
+
+## install
+
+1. type `/xlsettings` in game, open **Experimental** and add this link under **Custom Plugin Repositories**:
 
 ```
 https://raw.githubusercontent.com/fakegoober/dalamud-plugins/main/repo.json
 ```
 
-4. click the **+** button, then the save button
-5. type `/xlplugins`, search for **SyncStat** and click **install**
+2. click **+**, then save
+3. type `/xlplugins`, search for **SyncStat** and install it
 
-## how to use
+you need PlayerSync or Lightless.
 
-type `/syncstat`.
-
-- **live:** the synced players you can see, heaviest first
-- **me:** what your own character costs, by item, mod, texture and model (needs Penumbra)
-- **duplicates:** for people synced by both PlayerSync and Lightless. it can pause them in PlayerSync so they're only
-  loaded once. this is off until you turn it on. the other person can see that you paused them
+`/syncstat` opens it.
 
 ## good to know
 
-- it saves stats to files on your computer. no names, character ids or file paths go in them. you can turn recording off
-- it doesn't send those files anywhere
-- it isn't in the official plugin list, because plugins there can't read another plugin's internals
-- a **compress** tab that shrinks large mod textures is in the source code, but not in the download yet
+- pausing duplicates is off until you turn it on. the other person can see that you paused them.
+- it saves stats to files on your computer, without names, character ids or file paths, and doesn't send them anywhere.
+  you can turn that off.
+- how it works and what it records: [technical notes](docs/technical.md)
 
-## more
+## license
 
-building it, how it works and what it records: [technical notes](docs/technical.md)
-
-## credits and licence
-
-- game-style window: [KamiToolKit](https://github.com/MidoriKami/KamiToolKit) (AGPL-3.0)
-- texture compression: bc7e from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo)
-
-AGPL-3.0-or-later.
+AGPL-3.0-or-later. the game-style window uses [KamiToolKit](https://github.com/MidoriKami/KamiToolKit) (AGPL-3.0), texture
+compression is bc7e from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo).

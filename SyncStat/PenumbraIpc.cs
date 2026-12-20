@@ -15,9 +15,6 @@ public sealed class PenumbraIpc
     private readonly ICallGateSubscriber<bool, ushort[], JObject?[]> resourceTrees =
         Plugin.PluginInterface.GetIpcSubscriber<bool, ushort[], JObject?[]>("Penumbra.GetGameObjectResourceTrees.V5");
 
-    private readonly ICallGateSubscriber<int, (bool ObjectValid, bool IndividualSet, (Guid Id, string Name) EffectiveCollection)> collectionForObject =
-        Plugin.PluginInterface.GetIpcSubscriber<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5");
-
     private readonly ICallGateSubscriber<string> modDirectory =
         Plugin.PluginInterface.GetIpcSubscriber<string>("Penumbra.GetModDirectory");
 
@@ -38,14 +35,6 @@ public sealed class PenumbraIpc
     /// <summary>Resource trees (with item names) for the given object indices; null entries for invalid objects.</summary>
     public JObject?[]? ResourceTrees(params ushort[] objectIndices)
         => Try(() => resourceTrees.InvokeFunc(true, objectIndices));
-
-    /// <summary>(object valid, has an individual/temporary collection assigned, effective collection name).</summary>
-    public (bool Valid, bool IndividualSet, string Collection)? CollectionFor(int objectIndex)
-        => Try<(bool, bool, string)?>(() =>
-        {
-            var r = collectionForObject.InvokeFunc(objectIndex);
-            return (r.ObjectValid, r.IndividualSet, r.EffectiveCollection.Name);
-        });
 
     public string? ModDirectory() => Try(() => modDirectory.InvokeFunc());
 

@@ -190,7 +190,7 @@ def main(argv):
     if dedupe:
         out["dedupe"] = dict(dedupe)
         lines.append("")
-        lines.append(f"== duplicate pauses (people synced by both, paused in PlayerSync): {len(dedupe_people)} people")
+        lines.append(f"== duplicate pauses (people synced by both): {len(dedupe_people)} people")
         lines.append("    " + ", ".join(f"{k} {v}" for k, v in sorted(dedupe.items(), key=lambda kv: -kv[1])))
     if selfs:
         first, last = selfs[0], selfs[-1]

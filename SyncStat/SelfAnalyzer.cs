@@ -5,8 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Scene;
-using Lumina.Data.Files;
 using Newtonsoft.Json.Linq;
+using SyncStat.Textures;
 using CSGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 using CSObject = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Object;
 
@@ -25,6 +25,7 @@ public sealed class SelfFile
     public int Width { get; set; }
     public int Height { get; set; }
     public long SaveAsBc7 { get; set; }                 // bytes saved if this uncompressed 32-bit texture were BC7
+    public bool KeptForQuality { get; set; }            // uncompressed, and the compressor judged BC7 too lossy for it
     public long TrisAll { get; set; } = -1;             // mdl: every triangle in LoD0 (PlayerSync's count)
     public long TrisDrawn { get; set; } = -1;           // mdl: triangles of parts actually shown (Lightless's count)
     public string? Error { get; set; }
@@ -55,7 +56,8 @@ public sealed class SelfReport
     public long TrisAll => Files.Where(f => f.Modded && f.TrisAll > 0).Sum(f => f.TrisAll);
     public long TrisDrawn => Files.Where(f => f.Modded && f.TrisDrawn > 0).Sum(f => f.TrisDrawn);
     public long VanillaTris => Files.Where(f => !f.Modded && f.TrisAll > 0).Sum(f => f.TrisAll);
-    public long SaveAsBc7 => Files.Sum(f => f.SaveAsBc7);
+    public long SaveAsBc7 => Files.Where(f => !f.KeptForQuality).Sum(f => f.SaveAsBc7);
+    public int KeptForQuality => Files.Count(f => f.KeptForQuality);
     public int Errors => Files.Count(f => f.Error != null);
     public required Thresholds PlayerSync { get; init; }
     public required Thresholds Lightless { get; init; }
@@ -93,6 +95,8 @@ public sealed record Thresholds(bool Found, int WarnMiB, int WarnKTris, int Paus
 public sealed class SelfAnalyzer
 {
     private readonly PenumbraIpc penumbra;
+    private readonly CompressSettings compress;
+    private Originals? originals; // only the worker uses it, and there is one at a time
     private readonly Dictionary<string, (long Len, DateTime Mtime, SelfFile Info)> cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (long Len, DateTime Mtime, List<(uint Mask, long Tris)> Parts)> modelCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object cacheLock = new();
@@ -108,7 +112,7 @@ public sealed class SelfAnalyzer
 
     public event Action<SelfReport>? Completed;
 
-    public SelfAnalyzer(PenumbraIpc penumbra) => this.penumbra = penumbra;
+    public SelfAnalyzer(PenumbraIpc penumbra, CompressSettings compress) => (this.penumbra, this.compress) = (penumbra, compress);
 
     public void Request() => requested = true;
 
@@ -155,7 +159,8 @@ public sealed class SelfAnalyzer
         }
 
         Busy = true;
-        Task.Run(() => Build(gathered, modDir, modList)).ContinueWith(t =>
+        var backupFolder = compress.BackupFolder;
+        Task.Run(() => Build(gathered, modDir, modList, backupFolder)).ContinueWith(t =>
         {
             if (t.IsFaulted)
             {
@@ -171,7 +176,7 @@ public sealed class SelfAnalyzer
         });
     }
 
-    private SelfReport Build(List<Gathered> gathered, string modDir, Dictionary<string, string> modList)
+    private SelfReport Build(List<Gathered> gathered, string modDir, Dictionary<string, string> modList, string backupFolder)
     {
         var files = new Dictionary<string, SelfFile>(StringComparer.OrdinalIgnoreCase);
         var slots = new List<SelfSlot>();
@@ -213,6 +218,7 @@ public sealed class SelfAnalyzer
         }
 
         var all = files.Values.ToList();
+        MarkKept(all, modDir, normModDir, backupFolder);
         var mods = all.Where(f => f.Modded)
             .GroupBy(f => f.Mod)
             .Select(grp => new SelfModTotal(grp.Key,
@@ -221,7 +227,7 @@ public sealed class SelfAnalyzer
                 grp.Where(f => f.TrisDrawn > 0).Sum(f => f.TrisDrawn),
                 grp.Count(f => f.Ext == "tex"),
                 grp.Count(f => f.Ext == "mdl"),
-                grp.Sum(f => f.SaveAsBc7)))
+                grp.Where(f => !f.KeptForQuality).Sum(f => f.SaveAsBc7)))
             .OrderByDescending(m => m.Vram)
             .ToList();
 
@@ -234,6 +240,37 @@ public sealed class SelfAnalyzer
             PlayerSync = Thresholds.Load("MareSempiterne"),
             Lightless = Thresholds.Load("LightlessSync"),
         };
+    }
+
+    /// <summary>
+    /// Textures the compressor tried and left as they were, because BC7 lost too much of them, are
+    /// not counted as savings: the Compress tab does not offer them either.
+    /// </summary>
+    private void MarkKept(List<SelfFile> all, string modDir, string normModDir, string backupFolder)
+    {
+        if (normModDir.Length == 0 || !all.Any(f => f.SaveAsBc7 > 0)) return;
+        try
+        {
+            var options = CompressOptions.Load(modDir, backupFolder);
+            if (originals?.IsFor(options) != true) originals = new Originals(options);
+            originals.Refresh();
+            foreach (var f in all.Where(f => f.SaveAsBc7 > 0))
+            {
+                var n = Norm(f.ActualPath);
+                if (!n.StartsWith(normModDir + "/", StringComparison.OrdinalIgnoreCase)) continue;
+                var below = n[(normModDir.Length + 1)..];
+                var slash = below.IndexOf('/');
+                if (slash <= 0) continue;
+                var record = originals.Of(below[..slash]).GetValueOrDefault(below[(slash + 1)..].Replace('/', '\\'));
+                var info = new FileInfo(f.ActualPath);
+                if (record is { Action: BackupRecord.Keep } && record.IsAbout(info.Length, info.LastWriteTimeUtc) && ModLook.StillTooLow(options, record))
+                    f.KeptForQuality = true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without the backup log every uncompressed texture counts.
+        }
     }
 
     private static SelfFile Describe(string actual, string gamePath, string normModDir, Dictionary<string, string> modList)
@@ -296,7 +333,7 @@ public sealed class SelfAnalyzer
         var format = BitConverter.ToUInt32(h[4..8]);
         f.Width = BitConverter.ToUInt16(h[8..10]);
         f.Height = BitConverter.ToUInt16(h[10..12]);
-        f.Format = Enum.GetName(typeof(TexFile.TextureFormat), format) ?? $"0x{format:X}";
+        f.Format = Enum.GetName(typeof(Lumina.Data.Files.TexFile.TextureFormat), format) ?? $"0x{format:X}";
         // Loose .tex files store the texture data raw, so data size ≈ what the GPU holds.
         f.VramBytes = Math.Max(0, fi.Length - 80);
         if (f.Format is "B8G8R8A8" or "B8G8R8X8" or "A8R8G8B8")
@@ -323,33 +360,22 @@ public sealed class SelfAnalyzer
             if (modelCache.TryGetValue(key, out var c) && c.Len == len && c.Mtime == mtime) return c.Parts;
         }
 
-        MdlFile? mdl = f.Modded
-            ? Plugin.DataManager.GameData.GetFileFromDisk<MdlFile>(f.ActualPath)
-            : Plugin.DataManager.GetFile<MdlFile>(f.ActualPath);
-        if (mdl == null)
+        List<(uint, long)> parts;
+        if (f.Modded)
         {
-            f.Error = "model not readable";
-            return null;
+            using var file = new FileStream(f.ActualPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096);
+            parts = ModelFile.Parts(file);
         }
-
-        var parts = new List<(uint, long)>();
-        if (mdl.FileHeader.LodCount > 0 && mdl.Lods.Length > 0)
+        else
         {
-            var lod = mdl.Lods.FirstOrDefault(l => l.MeshCount > 0);
-            for (var mi = (int)lod.MeshIndex; mi < lod.MeshIndex + lod.MeshCount && mi < mdl.Meshes.Length; mi++)
+            // Penumbra spells game paths with backslashes; Lumina only finds them with slashes.
+            if (Plugin.DataManager.GetFile(f.ActualPath.Replace('\\', '/')) is not { } game)
             {
-                var mesh = mdl.Meshes[mi];
-                long inSubs = 0;
-                for (var si = (int)mesh.SubMeshIndex; si < mesh.SubMeshIndex + mesh.SubMeshCount && si < mdl.Submeshes.Length; si++)
-                {
-                    var sub = mdl.Submeshes[si];
-                    parts.Add((sub.AttributeIndexMask, sub.IndexCount / 3));
-                    inSubs += sub.IndexCount / 3;
-                }
-                // Mesh triangles not covered by any submesh are always drawn.
-                var rest = mesh.IndexCount / 3 - inSubs;
-                if (rest > 0) parts.Add((0u, rest));
+                f.Error = "model not found in the game data";
+                return null;
             }
+            using var data = new MemoryStream(game.Data, false);
+            parts = ModelFile.Parts(data);
         }
         lock (cacheLock)
         {

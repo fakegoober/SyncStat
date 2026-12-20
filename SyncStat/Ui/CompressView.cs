@@ -50,7 +50,7 @@ internal sealed class CompressView
 
         Header(page, 0, 204, Width, "Last Run");
         runLine = Line(page, Margin, 230, Width - Margin);
-        table = new NativeTable(page, new Vector2(Margin, 254), [236, 70, 82, 82, 120],
+        table = new NativeTable(page, new Vector2(Margin, 254), [222, 70, 84, 94, 120],
             CompressText.RunHeaders, Rows, [false, true, true, true, false]);
     }
 

@@ -49,7 +49,7 @@ internal static class Views
                 Ago(now - m.PausedUtc),
                 Duration(m.ExpiresUtc > now ? m.ExpiresUtc - now : TimeSpan.Zero),
                 $"{m.Renewals}",
-            ], Key: m.PsUid))
+            ], Key: m.LlUid))
             .ToList();
     }
 
@@ -65,13 +65,13 @@ internal static class Views
     public static readonly Dictionary<SelfView, Columns> SelfColumns = new()
     {
         [SelfView.Items] = new(["Item", "MiB", "Triangles", "Shown", "Unmodded", "Mods"],
-            [164, 54, 70, 70, 78, 154], [false, true, true, true, true, false]),
+            [150, 54, 74, 74, 92, 146], [false, true, true, true, true, false]),
         [SelfView.Mods] = new(["Mod", "MiB", "Triangles", "Shown", "Files", "BC7 Saves"],
-            [184, 54, 70, 70, 106, 106], [false, true, true, true, false, true]),
+            [166, 54, 74, 82, 104, 110], [false, true, true, true, false, true]),
         [SelfView.Textures] = new(["Texture", "MiB", "Size", "Format", "BC7 Saves", "Mod"],
-            [192, 54, 76, 76, 70, 122], [false, true, false, false, true, false]),
+            [170, 58, 82, 76, 82, 122], [false, true, false, false, true, false]),
         [SelfView.Models] = new(["Model", "Triangles", "Shown", "Hidden", "", "Mod"],
-            [212, 70, 70, 70, 0, 168], [false, true, true, true, false, false]),
+            [192, 74, 74, 82, 0, 168], [false, true, true, true, false, false]),
     };
 
     public static List<Row> Self(SelfReport r, SelfView view) => view switch
@@ -94,7 +94,7 @@ internal static class Views
         SelfView.Textures => r.Files.Where(f => f.Modded && f.Ext == "tex").OrderByDescending(f => f.VramBytes)
             .Select(f => new Row([
                 Path.GetFileName(f.GamePath), MiB1(f.VramBytes), f.Width > 0 ? $"{f.Width}x{f.Height}" : "", f.Format,
-                f.SaveAsBc7 > 0 ? MiB1(f.SaveAsBc7) : "", f.Mod,
+                f.KeptForQuality ? "Kept" : f.SaveAsBc7 > 0 ? MiB1(f.SaveAsBc7) : "", f.Mod,
             ], Tooltip: FileTip(f)))
             .ToList(),
         SelfView.Models => r.Files.Where(f => f.Ext == "mdl").OrderByDescending(f => f.Modded).ThenByDescending(f => f.TrisAll)
@@ -107,7 +107,9 @@ internal static class Views
     };
 
     private static string FileTip(SelfFile f)
-        => f.Error != null ? $"{f.GamePath}\n{f.ActualPath}\nCould not be read: {f.Error}" : $"{f.GamePath}\n{f.ActualPath}";
+        => f.Error != null ? $"{f.GamePath}\n{f.ActualPath}\nCould not be read: {f.Error}"
+            : f.KeptForQuality ? $"{f.GamePath}\n{f.ActualPath}\nKept uncompressed: BC7 would cost too much quality."
+            : $"{f.GamePath}\n{f.ActualPath}";
 
     /// <summary>
     /// Your value against one sync plugin's own warning and auto-pause limits: a short cell text

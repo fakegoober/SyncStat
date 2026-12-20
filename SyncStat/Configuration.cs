@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using Dalamud.Configuration;
 
@@ -22,11 +23,14 @@ public class Configuration : IPluginConfiguration
     public bool UseGameUi { get; set; } = true;
 
     /// <summary>
-    /// When a character on screen is synced by both PlayerSync and Lightless, pause them in
-    /// PlayerSync for 30 minutes (renewed while Lightless keeps syncing them). Off by default:
-    /// this is the one feature that changes another plugin's state.
+    /// when a character on screen is synced by both PlayerSync and Lightless, pause them in Lightless for
+    /// 30 minutes (renewed while PlayerSync keeps syncing them). off by default: this is the one feature
+    /// that changes another plugin's state. replaces PauseDuplicatesInPlayerSync, which did the opposite.
     /// </summary>
-    public bool PauseDuplicatesInPlayerSync { get; set; }
+    public bool PauseDuplicatesInLightless { get; set; }
+
+    /// <summary>who SyncStat has paused in Lightless. looked after until Lightless shows them unpaused.</summary>
+    public List<LightlessPause> LightlessPauses { get; set; } = [];
 
     /// <summary>Texture compression: backup folder, automatic runs, redraw afterwards.</summary>
     public CompressSettings Compress { get; set; } = new();

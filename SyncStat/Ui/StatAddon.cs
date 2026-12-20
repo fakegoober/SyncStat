@@ -21,8 +21,9 @@ internal sealed unsafe class StatAddon : NativeAddon
     public const float ContentWidth = 600;
     private const float Margin = 10;
     private const float PageTop = 32;
-    private const float PageHeight = 560;
-    private const float TabWidth = 140;
+    public const float PageHeight = 560;
+    // Five tabs across the window; "Your Character" needs 90 of the 94 px a 120 px tab leaves.
+    private const float TabWidth = 120;
     // Readings: cream label on the left, value to its right.
     private const float LabelWidth = 150;
     private const float ValueX = Margin + LabelWidth;
@@ -39,6 +40,7 @@ internal sealed unsafe class StatAddon : NativeAddon
 
     private readonly List<Tab> tabs;
     private readonly CompressView compressView;
+    private readonly HistoryView historyView;
     private int tab;
     private Views.SelfView selfView = Views.SelfView.Items;
     private DateTime nextRefresh;
@@ -65,12 +67,14 @@ internal sealed unsafe class StatAddon : NativeAddon
         this.plugin = plugin;
         this.openSettings = openSettings;
         compressView = new CompressView(plugin.Compressor);
+        historyView = new HistoryView(plugin.History);
         tabs =
         [
             new Tab("Overview", BuildOverview, RefreshOverview),
             new Tab("Duplicates", BuildDuplicates, RefreshDuplicates),
             new Tab("Your Character", BuildSelf, RefreshSelf),
             new Tab("Compress", compressView.Build, compressView.Refresh),
+            new Tab("History", historyView.Build, historyView.Refresh),
         ];
     }
 
@@ -142,6 +146,7 @@ internal sealed unsafe class StatAddon : NativeAddon
         gpuBar = null;
         liveTable = managedTable = dupTable = meTable = null;
         compressView.Clear();
+        historyView.Clear();
         Array.Clear(meters);
         base.OnFinalize(addon);
     }
@@ -180,28 +185,28 @@ internal sealed unsafe class StatAddon : NativeAddon
 
         Header(page, 0, 210, ContentWidth, "Synced Players Nearby");
         Note(page, Margin, 232, ContentWidth - Margin, "Player names are shown here only. They are never saved.");
-        liveTable = new NativeTable(page, new Vector2(Margin, 254), [86, 166, 76, 84, 82, 96],
+        liveTable = new NativeTable(page, new Vector2(Margin, 254), [80, 156, 56, 96, 104, 98],
             ["Plugin", "Player", "MiB", "Downscaled", "Triangles", "Status"], 12, [false, false, true, true, true, false]);
     }
 
     private void BuildDuplicates(ResNode page)
     {
         var cfg = plugin.Configuration;
-        dupToggle = Check(page, Margin, 0, ContentWidth - Margin, "Pause players synced by both plugins in PlayerSync.",
-            v => { cfg.PauseDuplicatesInPlayerSync = v; cfg.Save(); });
+        dupToggle = Check(page, Margin, 0, ContentWidth - Margin, "Pause players synced by both plugins in Lightless.",
+            v => { cfg.PauseDuplicatesInLightless = v; cfg.Save(); });
         Line(page, Margin, 30, ContentWidth - 2 * Margin, multiLine: true, height: 56, text:
-            "When a player nearby is synced by both PlayerSync and Lightless, SyncStat pauses them in PlayerSync for " +
-            "30 minutes so only Lightless syncs them. The pause is renewed for as long as Lightless keeps syncing them.");
+            "When a player nearby is synced by both PlayerSync and Lightless, SyncStat pauses them in Lightless for " +
+            "30 minutes so only PlayerSync syncs them. The pause is renewed for as long as PlayerSync keeps syncing them.");
         Note(page, Margin, 86, ContentWidth - 2 * Margin, height: 32, text:
-            "If Lightless stops syncing them, PlayerSync resumes at once. Anyone you resume yourself is left alone. " +
-            "Other players can see a PlayerSync pause.");
+            "If PlayerSync stops syncing them, Lightless resumes within 2 minutes. Anyone you resume yourself is left alone. " +
+            "Other players can see a Lightless pause.");
 
         dupStatus = Reading(page, 120, "Current Status");
         dupCount = Reading(page, 140, "This Session");
 
         // Rows with a Resume button are button height (28), so this table shows 5 rows.
         Header(page, 0, 166, ContentWidth, "Paused by SyncStat");
-        managedTable = new NativeTable(page, new Vector2(Margin, 192), [182, 100, 108, 70],
+        managedTable = new NativeTable(page, new Vector2(Margin, 192), [172, 100, 118, 70],
             ["Player", "Paused", "Time Remaining", "Renewals"], 5, [false, false, false, true], buttonLabel: "Resume", buttonWidth: 120)
         {
             OnButton = uid => plugin.Guard.ResumeNow(uid),
@@ -361,8 +366,9 @@ internal sealed unsafe class StatAddon : NativeAddon
     {
         var cfg = plugin.Configuration;
         var g = plugin.Guard;
-        if (dupToggle != null && dupToggle.IsChecked != cfg.PauseDuplicatesInPlayerSync) dupToggle.SetValueSilent(cfg.PauseDuplicatesInPlayerSync);
-        Set(dupStatus, g.Status, cfg.PauseDuplicatesInPlayerSync ? Green : Orange);
+        if (dupToggle != null && dupToggle.IsChecked != cfg.PauseDuplicatesInLightless) dupToggle.SetValueSilent(cfg.PauseDuplicatesInLightless);
+        if (dupToggle != null && dupToggle.IsEnabled == g.LeftToSyncHook) dupToggle.IsEnabled = !g.LeftToSyncHook;
+        Set(dupStatus, g.Status, g.LeftToSyncHook || cfg.PauseDuplicatesInLightless ? Green : Orange);
         var parts = new List<string> { $"{Number(g.PausedThisSession)} paused" };
         if (g.UserResumed.Count > 0) parts.Add($"{Number(g.UserResumed.Count)} resumed by you and left alone");
         Set(dupCount, string.Join(", ", parts) + ".");
@@ -415,6 +421,7 @@ internal sealed unsafe class StatAddon : NativeAddon
         Set(vanillaLine, $"Unmodded models: {Views.Tris(r.VanillaTris)} triangles. Sync plugins do not count these.", Grey);
         Set(bc7Line, r.SaveAsBc7 > 0
             ? $"Uncompressed textures: saving them as BC7 would free {Views.MiB(r.SaveAsBc7)} MiB."
+            : r.KeptForQuality > 0 ? $"Your textures are compressed, except {Number(r.KeptForQuality)} kept uncompressed for quality."
             : "All your textures are compressed.", r.SaveAsBc7 > 0 ? Orange : Grey);
 
         var nearby = new Dictionary<long, long>();

@@ -23,7 +23,7 @@ internal sealed record CompressOptions(
     public static CompressOptions Load(string modsDir, string backupDir)
     {
         modsDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsDir));
-        var options = new CompressOptions(modsDir, NextTo(modsDir), true, 0, true, Bc7Encoder.DefaultLevel, 30, new HashSet<string>());
+        var options = new CompressOptions(modsDir, NextTo(modsDir), true, 0, true, Bc7Encoder.DefaultLevel, 0, new HashSet<string>());
         if (ToolSettings() is { } file)
         {
             try

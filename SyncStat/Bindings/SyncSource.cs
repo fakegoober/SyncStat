@@ -23,6 +23,9 @@ public sealed record PairReading(
 
     /// <summary>The plugin's UserData object for this pair (needed to build pause messages).</summary>
     public object? User { get; init; }
+
+    /// <summary>the other person paused you (PlayerSync only).</summary>
+    public bool PausedByThem { get; init; }
 }
 
 /// <summary>

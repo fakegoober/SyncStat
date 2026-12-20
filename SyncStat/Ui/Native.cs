@@ -29,6 +29,11 @@ internal static class Native
     public const float LineHeight = 20;
     public const float CheckHeight = 20;
     public const float BarHeight = 12;
+    /// <summary>
+    /// The game cuts a text with "…" a few pixels before it reaches the node's edge: "Downscaled",
+    /// 76 px wide, was cut in a 78 px cell. A text fits only with this much room to spare.
+    /// </summary>
+    public const float EllipsisSlack = 4;
     /// <summary>Room the game leaves between a button's label and its edge.</summary>
     private const float ButtonPadding = 16;
 
@@ -145,7 +150,7 @@ internal static class Native
 #if CHECK_TEXT
         Plugin.Log.Debug($"Text {needs:F0} of {room:F0} px: {text}");
 #endif
-        if (needs <= room) return true;
+        if (needs + EllipsisSlack <= room) return true;
         Plugin.Log.Warning($"Text does not fit, {needs:F0} of {room:F0} px: {text}");
         return false;
     }
@@ -175,7 +180,7 @@ internal static class Native
     /// Measured with the node's own font.
     /// </summary>
     public static bool Overflows(TextNode node, string text)
-        => text.Length > 0 && node.GetTextDrawSize(text, considerScale: false).X > node.Width;
+        => text.Length > 0 && node.GetTextDrawSize(text, considerScale: false).X + EllipsisSlack > node.Width;
 
     /// <summary>
     /// Sets a text and gives the node a tooltip: <paramref name="tooltip"/> when given, otherwise the

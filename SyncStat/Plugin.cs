@@ -25,6 +25,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     private const string CommandName = "/syncstat";
@@ -36,6 +37,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public DuplicateGuard Guard { get; private set; } = null!;
     public SelfAnalyzer Self { get; private set; } = null!;
     public TextureCompressor Compressor { get; private set; } = null!;
+    public History History { get; private set; } = null!;
 
     public readonly WindowSystem WindowSystem = new("SyncStat");
     private MainWindow MainWindow { get; set; } = null!;
@@ -64,11 +66,12 @@ public sealed class Plugin : IAsyncDalamudPlugin
         Configuration.EnsureSalt();
 
         Writer = new SampleWriter(Path.Combine(PluginInterface.ConfigDirectory.FullName, "samples"));
+        History = new History(Writer.Directory, Sampler.AreaName);
         Sampler = new Sampler(Configuration, Writer);
         Penumbra = new PenumbraIpc();
         Guard = new DuplicateGuard(Configuration, (Bindings.PlayerSyncSource)Sampler.Sources[0], (Bindings.LightlessSource)Sampler.Sources[1],
-                                   Penumbra, Writer, Sampler.Key);
-        Self = new SelfAnalyzer(Penumbra);
+                                   Writer, Sampler.Key);
+        Self = new SelfAnalyzer(Penumbra, Configuration.Compress);
         Compressor = new TextureCompressor(Configuration.Compress, Configuration.Save, Penumbra);
         Self.Completed += OnSelfReport;
         Framework.Update += OnFrameworkUpdate;

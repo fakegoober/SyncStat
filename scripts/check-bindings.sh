@@ -51,12 +51,10 @@ for m in 'long LastAppliedApproximateVRAMBytes' 'long LastAppliedDataTris' 'long
 done
 check "$PS_API" 'MareSynchronos.API.Data.UserData' 'string UID' 'UserData.UID'
 echo " PlayerSync actions (Duplicates tab)"
-check "$PS_DLL" 'MareSynchronos.Services.Mediator.MareMediator' 'public void Publish<T>\(T message\)' 'MareMediator.Publish<T>'
-check "$PS_DLL" 'MareSynchronos.Services.Mediator.PauseMessage' 'PauseMessage\(UserData UserData, PauseReason Reason, PauseDuration\? PauseDuration\)' 'PauseMessage(UserData, PauseReason, PauseDuration?)'
-check "$PS_DLL" 'MareSynchronos.Services.Mediator.UnPauseMessage' 'UnPauseMessage\(UserData UserData, bool Notification\)' 'UnPauseMessage(UserData, bool)'
-check "$PS_DLL" 'MareSynchronos.MareConfiguration.Models.PauseReason' '\bManual\b' 'PauseReason.Manual'
-check "$PS_DLL" 'MareSynchronos.MareConfiguration.Models.PauseDuration' 'ThirtyMinutes = 30' 'PauseDuration.ThirtyMinutes'
-check "$PS_DLL" 'MareSynchronos.Services.ServerConfiguration.ServerConfigurationManager' 'Dictionary<string, DateTimeOffset> GetPendingPausedPairUIDs\(\)' 'GetPendingPausedPairUIDs()'
+check "$PS_DLL" 'MareSynchronos.PlayerData.Pairs.Pair' 'public void ReapplyCachedData\(bool forced = false\)' 'Pair.ReapplyCachedData(bool)'
+check "$PS_DLL" 'MareSynchronos.PlayerData.Pairs.Pair' 'public UserFullPairDto UserPair' 'Pair.UserPair'
+check "$PS_API" 'MareSynchronos.API.Dto.User.UserFullPairDto' 'UserPermissions OtherPermissions' 'UserFullPairDto.OtherPermissions'
+check "$PS_API" 'MareSynchronos.API.Data.Enum.UserPermissions' 'Paused = 1' 'UserPermissions.Paused'
 
 echo "Lightless ($LL_DIR)"
 check "$LL_DLL" 'LightlessSync.Plugin' 'PluginLifecycle _lifecycle' 'Plugin._lifecycle'
@@ -69,7 +67,13 @@ done
 check "$LL_DLL" 'LightlessSync.PlayerData.Pairs.PairTriangleMetrics' 'long Active, long\? BeforeDecimation' 'PairTriangleMetrics(Active, BeforeDecimation)'
 check "$LL_API" 'LightlessSync.API.Data.UserData' 'string UID' 'UserData.UID'
 echo " Lightless actions (Duplicates tab)"
-check "$LL_DLL" 'LightlessSync.PlayerData.Pairs.Pair' 'public void ApplyLastReceivedData\(bool forced = false\)' 'Pair.ApplyLastReceivedData(bool)'
+check "$LL_DLL" 'LightlessSync.Services.Mediator.LightlessMediator' 'public void Publish<T>\(T message\)' 'LightlessMediator.Publish<T>'
+check "$LL_DLL" 'LightlessSync.Services.Mediator.PauseMessage' 'PauseMessage\(UserData UserData\)' 'PauseMessage(UserData)'
+check "$LL_DLL" 'LightlessSync.Services.Mediator.UnpauseMessage' 'UnpauseMessage\(UserData UserData\)' 'UnpauseMessage(UserData)'
+check "$LL_DLL" 'LightlessSync.LightlessConfiguration.PlayerPerformanceConfigService' 'ConfigurationServiceBase<PlayerPerformanceConfig>' 'PlayerPerformanceConfigService'
+check "$LL_DLL" 'LightlessSync.LightlessConfiguration.Configurations.PlayerPerformanceConfig' 'ConcurrentDictionary<string, DateTime> AutoPausedPlayers' 'PlayerPerformanceConfig.AutoPausedPlayers'
+check "$LL_DLL" 'LightlessSync.WebAPI.ApiController' 'public bool IsConnected' 'ApiController.IsConnected'
+check "$LL_DLL" 'LightlessSync.WebAPI.ApiController' 'public string UID' 'ApiController.UID'
 
 echo
 if [ $fail -eq 0 ]; then

@@ -5,11 +5,11 @@ Formerly SyncPerfProbe (`/syncperf`). The first time SyncStat loads, it copies t
 A local Dalamud dev plugin. It reads the per-pair **VRAM and triangle numbers that PlayerSync and Lightless already compute**, which are the same figures their own UIs and auto-pause use, and writes anonymised JSONL samples. `scripts/summarize.py` turns those into distributions, on-screen totals and frame time per player count, which is what you need to pick auto-pause caps and a player limit.
 
 It also has three tools:
-- a **Duplicates** tab that can pause people synced by both plugins in PlayerSync;
+- a **Duplicates** tab that can pause people synced by both plugins in Lightless;
 - a **Me** tab that breaks down your own VRAM and triangles by item, mod, texture and model;
 - a **Compress** tab that converts uncompressed mod textures to BC7, keeping the originals.
 
-Reading is passive. The only action on the sync plugins is the opt-in duplicate pause (off by default), which goes through PlayerSync's own timed-pause message, and a Lightless re-apply of data it already holds. SyncStat never calls `LoadMcdf` and never touches anything else of theirs. The Compress tab is the one part that writes files: it replaces textures in Penumbra's mod folder, only when you start it or switch on its automatic mode, and then has Penumbra reload those mods and redraw. It isn't in the official repo: reading another plugin's internals is not allowed there.
+Reading is passive. The only action on the sync plugins is the opt-in duplicate pause (off by default), which goes through Lightless's own pause message and its list of timed auto-pauses, and a PlayerSync re-apply of data it already holds. SyncStat never calls `LoadMcdf` and never touches anything else of theirs. The Compress tab is the one part that writes files: it replaces textures in Penumbra's mod folder, only when you start it or switch on its automatic mode, and then has Penumbra reload those mods and redraw. It is published only in goober's own repo (`https://raw.githubusercontent.com/fakegoober/dalamud-plugins/main/repo.json`), never the official one: reading another plugin's internals is not allowed there.
 
 ## Window
 
@@ -21,20 +21,28 @@ Every node in the game window is created once, when the window is built: tables 
 
 ## Duplicates tab: pause people synced by both plugins
 
-The toggle **Pause people synced by both plugins in PlayerSync** is off by default. With it on, the probe checks every 5 s.
+the toggle **Pause players synced by both plugins in Lightless** is off by default. up to 0.5.0 it was the other way around and paused them in PlayerSync. that setting isn't carried over.
 
-**When it pauses.** Someone is on screen in both plugins, through any pairing: direct, syncshell or Lightless zone sync. Lightless has applied their data. They've been seen like that on two checks in a row. The probe then sends PlayerSync the same message as its **Pause Pair → Pause for 30 minutes** menu, so PlayerSync keeps the timer in its own config. At most 3 people are paused per check.
+SyncHook can do the same. while it's on there, SyncStat's toggle is greyed out, SyncStat hands over the pauses it made and says so once. it asks SyncHook over IPC: `SyncHook.HandlesDuplicates` (`bool`) and `SyncHook.TakeOverPause` (your Lightless uid, their Lightless uid, their PlayerSync uid, when it ends in UTC; true if SyncHook took it). turn it off in SyncHook and SyncStat goes on with its own setting.
 
-**While they're paused:**
-- **Renewed.** While Lightless still syncs them, the pause is sent again 5 min before it runs out. That resets PlayerSync's timer without unpausing.
-- **Given back.** If they're still in the object table but Lightless stops syncing them (unpaired, paused or out of zone sync), PlayerSync is resumed after two checks.
-- **Left to expire.** If they leave the area, PlayerSync's own timer resumes them. If PlayerSync has lost the timer 3 min after it was due, the probe resumes them itself.
-- **Your choice wins.** If you resume someone in PlayerSync before the timer is up, SyncStat leaves them alone until it reloads. The tab also has a **Resume in PlayerSync** button.
-- **Lightless takes over.** 8 s after a pause, if Penumbra shows no individual collection on the character, the probe asks Lightless to re-apply (`Pair.ApplyLastReceivedData(true)`).
+with it on, SyncStat checks every 5 s.
 
-**Turning it off** stops new pauses and renewals. Anyone already paused is still given back early, or left to expire.
+**when it pauses.** someone is on screen in both plugins, through any pairing, and PlayerSync is showing them: visible, not paused by either of you, and with mod data applied. they've been seen like that on two checks in a row. SyncStat then sends Lightless the same message as its pause button. at most 3 people per check.
 
-A PlayerSync pause is a permission stored on its server, so the other person can see it. Actions are logged as `dedupe` records (hashed keys) and in `dalamud.log` as `[dedupe]`.
+**the timer.** once Lightless shows the pause, SyncStat adds the person to Lightless's own list of timed auto-pauses with the time the 30 minutes are up. Lightless resumes them by itself then, even if SyncStat is off. it only tries once though, and that gets lost if it isn't connected. so SyncStat keeps its own list in its config, written before the pause is sent. an entry goes away only when Lightless shows the person unpaused. until then the resume is sent again, after a restart too.
+
+**while they're paused:**
+- **applied again.** Lightless puts the character back to normal when it lets go, so PlayerSync is asked to apply them again (`Pair.ReapplyCachedData(true)`), once per pause.
+- **renewed.** while PlayerSync still syncs them, the time is moved on 5 min before it's up. nothing is unpaused for that.
+- **given back.** if they're still around but PlayerSync stops syncing them, Lightless is resumed after 30 s, or after 2 min if PlayerSync is still loading them. they're then left alone for 30 min, so two tools can't keep pausing each other. the first 2 min after login don't count.
+- **left to run out.** if they leave the area, the pause just ends.
+- **your choice wins.** if you resume someone in Lightless, or with the **Resume** button, SyncStat leaves them alone until it reloads.
+
+turning it off stops new pauses and renewals. anyone already paused is still given back early, or left to run out.
+
+the pauses belong to a Lightless account. if your characters use different ones, each list waits until that account is connected.
+
+a Lightless pause is stored on its server, so the other person can see it. Lightless lists these people under its timed auto-pauses. the config keeps their sync uids, no names. actions are logged as `dedupe` records (hashed keys) and in `dalamud.log` as `[dedupe]`.
 
 ## Me tab: what your character costs
 
@@ -81,7 +89,7 @@ Many mods ship their textures as uncompressed 32-bit BGRA. Saved as BC7 they tak
    dotnet build -c Release
    ```
    It is `dist/ffxiv-bc7-dll` after `make dll` in its source. Without it the plugin builds, with a warning, and cannot compress.
-2. Open `/xlsettings` → Experimental → Dev Plugin Locations and add
+2. Install from `https://raw.githubusercontent.com/fakegoober/dalamud-plugins/main/repo.json` (`/xlsettings` → Experimental → Custom Plugin Repositories), or for development open `/xlsettings` → Experimental → Dev Plugin Locations and add
    `SyncStat/bin/Release/SyncStat.dll` in your checkout.
    Then enable it in `/xlplugins` → Dev Tools.
 3. Run `/syncstat` to open the window. It shows binding status per plugin, live totals and the visible pairs sorted by VRAM. Names appear only in the window and are never written to disk.
@@ -93,7 +101,6 @@ Many mods ship their textures as uncompressed 32-bit BGRA. Saved as BC7 they tak
 
 Samples are written to `~/.xlcore/pluginConfigs/SyncStat/samples/YYYY-MM-DD.jsonl`, roughly 1–5 MB per hour in crowds. The window has these settings: record on/off, interval (default 5 s), and skip in duties (on by default).
 
-
 ## What gets recorded
 
 One JSON object per line, with a `t` field giving the record type:
@@ -103,7 +110,7 @@ One JSON object per line, with a `t` field giving the record type:
 | `session` | plugin load | `probe` version, `interval`, the tested version for each source |
 | `status` | a source's binding status changes | `src`, `ver` (loaded version), `bound`, `status` (on failure this names the missing member) |
 | `pair` | first sight of a pair, or when its numbers or state change | `src`, `pk`, `vis`, `paused`, `direct`, `vram`, `vramEff` (Lightless only), `tris`, `trisPre` (Lightless, before decimation), `bytes` |
-| `dedupe` | the Duplicates tab acted | `act` (`pause`, `renew`, `release-lightless-lost`, `release-timer-missing`, `expired`, `user-resumed`, `resume-manual`, `pause-not-applied`, `forget-unpaired`, `lightless-reapply`), `pk` |
+| `dedupe` | the Duplicates tab acted | `act` (`pause`, `renew`, `release-playersync-lost`, `release-timer-missed`, `release-retry`, `released`, `expired`, `user-resumed`, `resume-manual`, `pause-not-applied`, `forget-unpaired`, `playersync-reapply`, `left-to-synchook`; up to 0.5.0 also `release-lightless-lost`, `release-timer-missing`, `lightless-reapply`), `pk` |
 | `self` | your own totals changed (Me tab) | `vram`, `trisAll`, `trisDrawn`, `vanillaTris`, `bc7Save`, `tex`, `mdl`, `mods` |
 | `tick` | every interval | `terr` (territory id), `zone` (place name), `combat`, `players` (other players in the object table), `focus` (share of frames with the game window focused; under 1 means the background fps limiter was active), `ft` (frame ms: `n`, `avg`, `p95`, `max` since the last tick), `gpu` (the game's real video memory from the D3D11 driver, i.e. DXVK: `used`, `budget`, `nonLocal` = spilled into system RAM), `all` (synced characters counted once across both plugins: `chars`, `both`, `vram`, `tris`, taking the larger value when both plugins report a character), `src.<name>` with `vis`, `applied`, `paused`, `vram`, `vramEff`, `tris` |
 
@@ -150,10 +157,8 @@ Fix the name in `SyncStat/Bindings/MareFamilySources.cs` (or `PluginLocator.cs` 
 | `Pair.LastAppliedApproximateVRAMBytes` / `LastAppliedDataTris` / `LastAppliedDataBytes` | set by `PlayerPerformanceService` before the pause check |
 | `Pair.IsVisible` / `IsPaused` / `IsDirectlyPaired` / `PlayerName` / `UserData.UID` | `UserData` is in `MareSynchronos.API.dll` |
 | `Pair.Address` (nint) | game object address, only used to match characters across plugins |
-| `MareSynchronos.Services.Mediator.MareMediator.Publish<T>(T)` | Duplicates tab: sends the messages below |
-| `PauseMessage(UserData, PauseReason, PauseDuration?)` with `PauseReason.Manual`, `PauseDuration.ThirtyMinutes` | same as the pair menu's "Pause for 30 minutes" |
-| `UnPauseMessage(UserData, bool Notification)` | resume |
-| `ServerConfigurationManager.GetPendingPausedPairUIDs()` (internal) | PlayerSync's own timers, read to catch a lost timer |
+| `Pair.UserPair.OtherPermissions` with `UserPermissions.Paused` | did the other person pause you |
+| `Pair.ReapplyCachedData(bool forced)` | Duplicates tab only: re-apply after Lightless let go |
 
 **Lightless**: InternalName `LightlessSync`, `LightlessSync.dll`, verified on **3.3.3.0**:
 
@@ -166,14 +171,16 @@ Fix the name in `SyncStat/Bindings/MareFamilySources.cs` (or `PluginLocator.cs` 
 | `Pair.Triangles` → `PairTriangleMetrics(long Active, long? BeforeDecimation)` | |
 | `Pair.IsVisible` / `IsPaused` / `IsDirectlyPaired` / `PlayerName` / `UserData.UID` | `UserData` is in `LightlessSync.API.dll` |
 | `Pair.PlayerCharacter` (nint) | game object address, only used to match characters across plugins |
-| `Pair.ApplyLastReceivedData(bool forced)` | Duplicates tab only: re-apply after PlayerSync let go and Penumbra shows no collection |
+| `LightlessSync.Services.Mediator.LightlessMediator.Publish<T>(T)` with `PauseMessage(UserData)` / `UnpauseMessage(UserData)` | Duplicates tab: pause and resume |
+| `PlayerPerformanceConfigService.Current.AutoPausedPlayers` (`ConcurrentDictionary<string, DateTime>`) and `.Save()` | Duplicates tab: Lightless's own timers, uid to the time it resumes them |
+| `LightlessSync.WebAPI.ApiController.IsConnected` / `UID` | Duplicates tab: your own account, only trusted while connected |
 
 **Game and Dalamud libraries.** These are compile-time references, so a break shows up as a build error rather than at runtime:
 - `FFXIVClientStructs`: `Framework.Instance()->WindowInactive` (focus), and `CharacterBase.Models[i]->EnabledAttributeIndexMask` / `ModelResourceHandle` (shown triangles).
 - `TerraFX`: `IDXGIAdapter3.QueryVideoMemoryInfo` (GPU memory).
 - Lumina: `TerritoryType.PlaceName` (zone names), `MdlFile` and `TexFile.TextureFormat` (Me tab).
 
-**Penumbra IPC** (public API, by label): `Penumbra.GetGameObjectResourceTrees.V5`, `Penumbra.GetCollectionForObject.V5`, `Penumbra.GetModDirectory`, `Penumbra.GetModList`, and for the Compress tab `Penumbra.ReloadMod.V5`, `Penumbra.RedrawAll.V5` and `Penumbra.ModAdded`.
+**Penumbra IPC** (public API, by label): `Penumbra.GetGameObjectResourceTrees.V5`, `Penumbra.GetModDirectory`, `Penumbra.GetModList`, and for the Compress tab `Penumbra.ReloadMod.V5`, `Penumbra.RedrawAll.V5` and `Penumbra.ModAdded`.
 
 To see what moved after an update, decompile the old and the new version of the plugin and compare them. The names above were read from the versions in `TestedVersion` on 2026-12-13.
 
@@ -182,9 +189,10 @@ To see what moved after an update, decompile the old and the new version of the 
 ```
 SyncStat/
   Plugin.cs                 services, /syncstat, wiring
-  Configuration.cs          Enabled, IntervalSeconds, SkipInDuty, PauseDuplicatesInPlayerSync, Salt
+  Configuration.cs          Enabled, IntervalSeconds, SkipInDuty, PauseDuplicatesInLightless, LightlessPauses, Salt
   Sampler.cs                Framework.Update → read sources → pair/tick records
   DuplicateGuard.cs         Duplicates tab: pause / renew / give back people synced by both
+  LightlessPause.cs         one saved pause
   SelfAnalyzer.cs           Me tab: Penumbra resource tree + file headers + live attribute masks
   PenumbraIpc.cs            the Penumbra IPC calls used
   TextureCompressor.cs      Compress tab: runs, automatic looks, reload and redraw afterwards
