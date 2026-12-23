@@ -7,6 +7,7 @@ see how heavy the players around you are on your graphics card, and what your ow
 - **live:** the synced players you can see, heaviest first
 - **me:** what your own character costs, by item, mod, texture and model (needs Penumbra)
 - **duplicates:** finds people synced by both PlayerSync and Lightless. it can pause them in one, so they only load once
+- **compress:** makes the uncompressed textures of your own mods smaller. it keeps the originals, so you can undo it
 
 ## install
 
