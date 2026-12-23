@@ -289,7 +289,7 @@ public sealed class TextureCompressor : IAsyncDisposable
 
         // Not in a duty or a fight, where every frame counts. A run that started by itself gives
         // way when one begins, and the rest is picked up at a later look.
-        var occupied = Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.InCombat];
+        var occupied = Plugin.InDuty || Plugin.Condition[ConditionFlag.InCombat];
         if (occupied && phase == Phase.Compressing && startedByItself)
         {
             nextLook = now + WhenBusy;

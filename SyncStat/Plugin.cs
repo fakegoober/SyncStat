@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.Command;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiFileDialog;
@@ -27,6 +28,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static INotificationManager Notifications { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+
+    // the game has three flags for it, one alone misses some duties
+    internal static bool InDuty => Condition.Any(ConditionFlag.BoundByDuty, ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95);
 
     private const string CommandName = "/syncstat";
 
@@ -290,7 +294,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         await Task.Delay(4000);
         Later(() =>
         {
-            if (Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] || Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty])
+            if (Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat] || InDuty)
             {
                 Log.Warning("Text check skipped: in combat or a duty.");
                 return;

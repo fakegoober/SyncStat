@@ -99,7 +99,7 @@ public sealed class Sampler : IDisposable
         string? skip = null;
         if (!config.Enabled) skip = "Recording is off. Turn it on in Settings.";
         else if (!Plugin.ClientState.IsLoggedIn) skip = "Recording paused while you are not logged in.";
-        else if (config.SkipInDuty && Plugin.Condition[ConditionFlag.BoundByDuty]) skip = "Recording paused while you are in a duty.";
+        else if (config.SkipInDuty && Plugin.InDuty) skip = "Recording paused while you are in a duty.";
         SkipReason = skip;
         if (skip != null)
         {
